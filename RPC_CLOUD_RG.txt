@@ -1,0 +1,264 @@
+Inbound rules:
+
+SSH (TCP 22) → Source: YourIP/32 (e.g. 1.2.3.4/32)
+
+Custom TCP (8000) → Source: Client private IP (or better: the client security group id).
+
+Attach xmlrpc-sg to the server instance. Client keeps default outbound (which allows TCP 8000).
+------------------------------------------------------------------------------------------------------------
+
+Server: install Java, Maven, build & run XML-RPC 
+
+sudo apt update
+sudo apt -y install openjdk-11-jdk maven git -y
+java -version
+mvn -v
+
+mkdir -p ~/xmlrpc-server && cd ~/xmlrpc-server
+
+Create pom.xml (server) — uses Apache XML-RPC server artifact and the Shade plugin to produce a runnable jar:
+
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>xmlrpc-server</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <properties>
+    <maven.compiler.source>11</maven.compiler.source>
+    <maven.compiler.target>11</maven.compiler.target>
+  </properties>
+
+  <dependencies>
+    
+    <dependency>
+      <groupId>org.apache.xmlrpc</groupId>
+      <artifactId>xmlrpc-server</artifactId>
+      <version>3.1.3</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>com.example.server.XmlRpcServerApp</mainClass>
+                </transformer>
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+
+
+Create server Java classes:(you manually create)
+
+mkdir -p src/main/java/com/example/server/
+touch src/main/java/com/example/server/Calculator.java
+
+package com.example.server;
+public class Calculator {
+    public int add(int a, int b) { return a + b; }
+    public int sub(int a, int b) { return a - b; }
+    public int mul(int a, int b) { return a * b; }
+    public double div(int a, int b) {
+        if (b == 0) throw new IllegalArgumentException("division by zero");
+        return ((double) a) / b;
+    }
+}
+
+
+src/main/java/com/example/server/XmlRpcServerApp.java
+
+package com.example.server;
+import org.apache.xmlrpc.server.PropertyHandlerMapping;
+import org.apache.xmlrpc.server.XmlRpcServer;
+import org.apache.xmlrpc.server.XmlRpcServerConfigImpl;
+import org.apache.xmlrpc.webserver.WebServer;
+
+public class XmlRpcServerApp {
+    public static void main(String[] args) throws Exception {
+        int port = 8000;
+        WebServer webServer = new WebServer(port);
+        XmlRpcServer xmlRpcServer = webServer.getXmlRpcServer();
+
+        // Map handler name "Calculator" to Calculator.class
+        PropertyHandlerMapping phm = new PropertyHandlerMapping();
+        phm.addHandler("Calculator", Calculator.class);
+        xmlRpcServer.setHandlerMapping(phm);
+
+        XmlRpcServerConfigImpl serverConfig = (XmlRpcServerConfigImpl) xmlRpcServer.getConfig();
+        serverConfig.setEnabledForExtensions(true);
+        serverConfig.setContentLengthOptional(false);
+
+        webServer.start();
+        System.out.println("XML-RPC server started and listening on port " + port);
+    }
+}
+
+Build & run:
+
+# from ~/xmlrpc-server
+mvn -q clean package
+if you have any query in run jar file:
+sudo lsof -i :8000
+kill -9 <NEW_PID> && java -jar target/xmlrpc-server-1.0-SNAPSHOT.jar
+
+# runnable jar created under target (shade)
+java -jar target/xmlrpc-server-1.0-SNAPSHOT.jar
+# you should see "XML-RPC server started..."
+
+
+
+Client: install Java, Maven, build & run client code
+
+
+ssh -i YOUR_KEY.pem ubuntu@<CLIENT_PUBLIC_IP>
+sudo apt update
+sudo apt -y install openjdk-11-jdk maven git -y
+
+
+Create project ~/xmlrpc-client and pom.xml:
+
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>xmlrpc-client</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <properties>
+    <maven.compiler.source>11</maven.compiler.source>
+    <maven.compiler.target>11</maven.compiler.target>
+  </properties>
+
+  <dependencies>
+    <!-- Apache XML-RPC client -->
+    <dependency>
+      <groupId>org.apache.xmlrpc</groupId>
+      <artifactId>xmlrpc-client</artifactId>
+      <version>3.1.3</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>com.example.client.XmlRpcClientApp</mainClass>
+                </transformer>
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+
+Client Java code src/main/java/com/example/client/XmlRpcClientApp.java:
+
+package com.example.client;
+import org.apache.xmlrpc.client.XmlRpcClient;
+import org.apache.xmlrpc.client.XmlRpcClientConfigImpl;
+
+import java.net.URL;
+import java.util.Vector;
+
+public class XmlRpcClientApp {
+    public static void main(String[] args) throws Exception {
+        String serverUrl = "http://SERVER_PRIVATE_IP:8000/RPC2";  // replace
+        XmlRpcClientConfigImpl config = new XmlRpcClientConfigImpl();
+        config.setServerURL(new URL(serverUrl));
+        XmlRpcClient client = new XmlRpcClient();
+        client.setConfig(config);
+
+        Vector<Integer> params = new Vector<>();
+        params.add(7); params.add(5);
+
+        Object addRes = client.execute("Calculator.add", params);
+        System.out.println("add(7,5) = " + addRes);
+
+        Object subRes = client.execute("Calculator.sub", params);
+        System.out.println("sub(7,5) = " + subRes);
+
+        Object mulRes = client.execute("Calculator.mul", params);
+        System.out.println("mul(7,5) = " + mulRes);
+
+        Object divRes = client.execute("Calculator.div", params);
+        System.out.println("div(7,5) = " + divRes);
+    }
+}
+
+Build & run (on client):
+
+cd ~/xmlrpc-client
+mvn -q clean package
+java -jar target/xmlrpc-client-1.0-SNAPSHOT.jar
+
+
+Replace SERVER_PRIVATE_IP in code with your server’s private IP (e.g. 10.0.1.45). Expected output:
+
+add(7,5) = 12
+sub(7,5) = 2
+mul(7,5) = 35
+div(7,5) = 1.4
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

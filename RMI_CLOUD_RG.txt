@@ -1,0 +1,141 @@
+ssh -i <your key.pem> ubunutu@clientEC2publicIP
+ssh -i <your key.pem> ubunutu@clientEC2privateIP
+
+Prerequisites (on both EC2 instances)
+# update & install Java JDK
+sudo apt update
+sudo apt install default-jdk -y
+
+# check versions
+java -version
+javac -version
+
+-------------------------------------------------------------------
+Security Group / Firewall (important)
+
+In AWS Console, edit the server instance's Security Group:
+
+Allow TCP 22 from your IP.
+
+Allow TCP 1099 from the client IP (or from 0.0.0.0/0 for quick testing — not recommended for production).
+
+Allow TCP 2000 from the client IP (we'll export the remote object on port 2000).
+
+On server (optional) allow via ufw:
+
+sudo ufw allow 22/tcp
+sudo ufw allow 1099/tcp
+sudo ufw allow 2000/tcp
+
+-------------------------------------------------------------------------
+4) Files (4 small files). Put these under ~/rmi/src/ on server as well as on client).
+
+
+Calculator.java (shared by client & server)
+
+import java.rmi.Remote;
+import java.rmi.RemoteException;
+
+public interface Calculator extends Remote {
+    int add(int a, int b) throws RemoteException;
+    int sub(int a, int b) throws RemoteException;
+    int mul(int a, int b) throws RemoteException;
+    int div(int a, int b) throws RemoteException;
+}
+
+
+CalculatorImpl.java (server)
+
+import java.rmi.server.UnicastRemoteObject;
+import java.rmi.RemoteException;
+
+public class CalculatorImpl extends UnicastRemoteObject implements Calculator {
+    protected CalculatorImpl() throws RemoteException {
+        super(2000); // export remote object on port 2000 (fixed)
+    }
+    public int add(int a,int b) throws RemoteException { return a+b; }
+    public int sub(int a,int b) throws RemoteException { return a-b; }
+    public int mul(int a,int b) throws RemoteException { return a*b; }
+    public int div(int a,int b) throws RemoteException {
+        if(b==0) throw new ArithmeticException("Divide by zero");
+        return a/b;
+    }
+}
+
+
+CalculatorServer.java (server)
+
+import java.rmi.registry.LocateRegistry;
+import java.rmi.registry.Registry;
+
+public class CalculatorServer {
+    public static void main(String[] args) {
+        try {
+            CalculatorImpl obj = new CalculatorImpl();
+            Registry registry = LocateRegistry.createRegistry(1099); // embedded registry
+            registry.rebind("CalculatorService", obj);
+            System.out.println("Calculator Server ready...");
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+
+
+CalculatorClient.java (client — needs Calculator.java too)
+
+import java.rmi.registry.LocateRegistry;
+import java.rmi.registry.Registry;
+
+public class CalculatorClient {
+    public static void main(String[] args) {
+        try {
+            String serverIP = "SERVER_PUBLIC_IP"; // ← change this to your server's public IP
+            Registry registry = LocateRegistry.getRegistry(serverIP, 1099);
+            Calculator stub = (Calculator) registry.lookup("CalculatorService");
+
+            System.out.println("add(10,5) = " + stub.add(10,5));
+            System.out.println("sub(10,5) = " + stub.sub(10,5));
+            System.out.println("mul(10,5) = " + stub.mul(10,5));
+            System.out.println("div(10,5) = " + stub.div(10,5));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+
+
+-----------------------------------------------------------
+To compile and run a server
+
+On Server EC2
+cd ~/rmi/src
+
+# compile all java files in this folder
+javac *.java
+
+# run server (replace with your public IP)
+java -Djava.rmi.server.hostname=YOUR_SERVER_PUBLIC_IP CalculatorServer
+
+#run server
+java CalculatorServer
+
+----
+
+On Client EC2
+cd ~/rmi/src
+
+# compile client code
+javac *.java
+
+# run client
+java CalculatorClient
+
+------------------------------------------------------
+✅ Output (on client)
+add(10,5) = 15
+sub(10,5) = 5
+mul(10,5) = 50
+div(10,5) = 2
+
+

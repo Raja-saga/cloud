@@ -1,0 +1,42 @@
+Hosting s3 bucket -----
+Create a bucket , uncheck block access 
+Upload files
+
+In properties
+Scroll to Static website hosting.
+
+Enable it, choose:
+
+Hosting type → Host a static website
+
+Index document → index.html
+
+Error document → error.html (optional)
+
+Save changes.
+
+You’ll get a Bucket Website Endpoint URL (something like http://my-static-site-bucket.s3-website-us-east-1.amazonaws.com).
+
+Step 5: Make files public
+
+By default, S3 objects are private.
+
+Go to the Permissions tab of the bucket.
+
+Add a Bucket Policy (replace my-static-site-bucket with your bucket name):
+
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadGetObject",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::my-static-site-bucket/*"
+    }
+  ]
+}
+
+
+Save. Now all files are publicly readable.

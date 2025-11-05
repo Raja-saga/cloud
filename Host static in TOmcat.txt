@@ -1,0 +1,74 @@
+Host a static or dynamic website using Tomcat (Java web server) on an EC2 instance.
+
+ssh -i "your-key.pem" ec2-user@<Public-IP-of-EC2>
+
+
+------Install java------
+sudo apt update -y
+sudo apt install openjdk-11-jdk -y
+java -version
+
+------Download & Install Tomcat-----
+cd /opt
+sudo wget https://dlcdn.apache.org/tomcat/tomcat-10/v10.1.48/bin/apache-tomcat-10.1.48.tar.gz
+sudo tar xvf apache-tomcat-10.1.48.tar.gz
+sudo mv apache-tomcat-10.1.48 tomcat10
+sudo chown -R ubuntu:ubuntu tomcat10
+
+-----Start tomcat------
+/opt/tomcat10/bin/startup.sh
+
+------in browser---------
+http://<EC2-Public-IP>:8080
+
+
+----If it doesn’t exist yet:-------
+sudo mkdir -p /opt/tomcat10/webapps/ROOT
+sudo chown -R ubuntu:ubuntu /opt/tomcat10/webapps/ROOT
+cd /opt/tomcat10/webapps/ROOT
+
+
+nano index.html
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My EC2 Website</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>Welcome to My EC2 Tomcat Website!</h1>
+    <p>This website is running on Tomcat.</p>
+    <script src="script.js"></script>
+</body>
+</html>
+
+nano style.css
+body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin-top: 50px;
+    background-color: #f5f5f5;
+}
+
+h1 {
+    color: #2c3e50;
+}
+
+nano script.js
+console.log("Website loaded successfully!");
+alert("Welcome to my Tomcat website!");
+
+
+-----restart tomcat----
+/opt/tomcat10/bin/shutdown.sh
+/opt/tomcat10/bin/startup.sh
+
+-------Open your website in browser------
+http://<EC2-Public-IP>:8080
+
+
+
+
+
+
+
